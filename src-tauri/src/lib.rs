@@ -216,16 +216,47 @@ fn on_tray_speak(app: &AppHandle) {
     }
 }
 
+/// macOS：控制 Dock 图标显隐（隐藏窗口时一并取消 Dock 显示）
+fn set_dock_visible(app: &AppHandle, visible: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        if let Err(e) = app.set_dock_visibility(visible) {
+            eprintln!("[app] set_dock_visibility({visible}) 失败：{e}");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, visible);
+    }
+}
+
+/// 隐藏主窗口；macOS 同时从 Dock 移除
+fn hide_main_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+    set_dock_visible(app, false);
+    refresh_tray_labels(app);
+}
+
+/// 显示主窗口；macOS 恢复 Dock 图标
+fn show_main_window(app: &AppHandle) {
+    set_dock_visible(app, true);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    refresh_tray_labels(app);
+}
+
 /// 托盘：隐藏 / 显示窗口
 fn on_tray_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         if w.is_visible().unwrap_or(false) {
-            let _ = w.hide();
+            hide_main_window(app);
         } else {
-            let _ = w.show();
-            let _ = w.set_focus();
+            show_main_window(app);
         }
-        refresh_tray_labels(app);
     }
 }
 
@@ -377,15 +408,16 @@ pub fn run() {
 
             if let Some(w) = app.get_webview_window("main") {
                 let handle = app.handle().clone();
-                w.on_window_event(move |event| {
-                    if matches!(
-                        event,
-                        WindowEvent::CloseRequested { .. }
-                            | WindowEvent::Destroyed
-                            | WindowEvent::Focused(_)
-                    ) {
+                w.on_window_event(move |event| match event {
+                    // 点关闭不退出：隐藏窗口 + 取消 Dock，仅托盘「退出」才结束进程
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        hide_main_window(&handle);
+                    }
+                    WindowEvent::Destroyed | WindowEvent::Focused(_) => {
                         refresh_tray_labels(&handle);
                     }
+                    _ => {}
                 });
             }
 
