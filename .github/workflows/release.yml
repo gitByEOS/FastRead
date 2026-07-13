@@ -101,6 +101,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CI: true
           TAURI_BUNDLER_DMG_IGNORE_CI: false
+          # 与 Rust 默认 /MD 对齐，避免 sherpa 默认 /MT 导致 LIBCMT 冲突
+          SHERPA_STATIC_CRT: "0"
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           tagName: ${{ github.ref_name }}
