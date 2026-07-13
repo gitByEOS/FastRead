@@ -1,6 +1,10 @@
-# FastRead
+<p align="center">
+  <img src="./app-icon.svg" alt="" height="56" />
+  &nbsp;
+  <img src="./title.svg" alt="FastRead" height="54" />
+</p>
 
-选中文字，按一下快捷键就能朗读。支持离线中文语音，也可选用在线微软语音。
+<p align="center">选中文字，按下快捷键直接朗读。支持离线语音，可选用微软在线语音。</p>
 
 ## 能做什么
 
@@ -59,3 +63,9 @@ tools/build.sh
 ```
 
 完成后会生成可分发的安装包，并附带《安装说明》。
+
+## 许可证
+
+本项目源码采用 [MIT](./LICENSE) 许可证。
+
+第三方说明：依赖主要为 MIT / Apache-2.0 等宽松协议；离线语音模型来自社区（Apache-2.0），使用 Edge 在线语音需遵守微软相关服务条款。

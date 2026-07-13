@@ -3,6 +3,7 @@ name = "edge-tts-app"
 version = "0.1.0"
 description = "FastRead · 选中文字即可朗读"
 authors = ["bole"]
+license = "MIT"
 edition = "2021"
 rust-version = "1.77"
 
