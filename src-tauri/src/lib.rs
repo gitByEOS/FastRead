@@ -173,34 +173,24 @@ fn run_speak(
             return;
         }
 
-        // 默认 / vits-zh：离线 VITS
+        // 默认 / vits-zh：离线 VITS，断句流水线（首句出声后边播边合）
         let sid = vits_tts::speaker_id_for_voice(&voice);
         let flag = stop_flag.clone();
-        let text2 = text.clone();
-        let synth =
-            tokio::task::spawn_blocking(move || vits_tts::synthesize(&text2, sid, rate)).await;
-        match synth {
-            Ok(Ok(pcm)) => {
-                if flag.load(Ordering::Relaxed) {
-                    emit_status(&app2, "已取消", "info");
-                    clear_stop_flag_if_current(&app2, &flag);
-                    return;
-                }
-                emit_status(&app2, "朗读中", "ok");
-                let flag2 = flag.clone();
-                play_and_report(app2, flag, move || {
-                    player::play_pcm_blocking(pcm.samples, pcm.sample_rate, flag2)
-                });
-            }
-            Ok(Err(e)) => {
-                emit_status(&app2, e.to_string(), "err");
-                clear_stop_flag_if_current(&app2, &flag);
-            }
-            Err(e) => {
-                emit_status(&app2, format!("合成任务异常：{e}"), "err");
-                clear_stop_flag_if_current(&app2, &flag);
-            }
+        let chunks = vits_tts::split_sentences(&text);
+        if chunks.is_empty() {
+            emit_status(&app2, "文本为空", "err");
+            clear_stop_flag_if_current(&app2, &flag);
+            return;
         }
+        eprintln!("[vits] 断句 {} 段", chunks.len());
+        let app_started = app2.clone();
+        let flag2 = flag.clone();
+        play_and_report(app2, flag, move || {
+            let iter = vits_tts::synthesize_chunks(&chunks, sid, rate, &flag2);
+            player::play_pcm_stream_blocking(iter, flag2.clone(), || {
+                emit_status(&app_started, "朗读中", "ok");
+            })
+        });
     });
 }
 

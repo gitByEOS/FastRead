@@ -5,6 +5,7 @@ use anyhow::{bail, Context, Result};
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
 use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use sherpa_rs_sys::{
@@ -236,6 +237,74 @@ fn generate(tts: *const SherpaOnnxOfflineTts, text: &str, sid: i32, speed: f32) 
     }
 }
 
+/// 单句合成上限（字，含标点）；超长无句号则硬切
+pub const MAX_CHUNK_CHARS: usize = 200;
+
+fn is_sentence_end(ch: char) -> bool {
+    matches!(ch, '。' | '！' | '？' | '；' | '!' | '?' | '\n')
+}
+
+fn is_soft_break(ch: char) -> bool {
+    matches!(ch, '，' | '、' | ',' | '；' | '：' | ':' | ' ')
+}
+
+/// 按句号断句；无标点超过 [`MAX_CHUNK_CHARS`] 时优先在逗号处硬切
+pub fn split_sentences(text: &str) -> Vec<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Vec::new();
+    }
+
+    let mut out = Vec::new();
+    let mut cur = String::new();
+
+    for ch in text.chars() {
+        cur.push(ch);
+        if is_sentence_end(ch) {
+            push_trimmed(&mut out, &cur);
+            cur.clear();
+        } else if cur.chars().count() >= MAX_CHUNK_CHARS {
+            hard_cut(&mut out, &mut cur);
+        }
+    }
+    if !cur.trim().is_empty() {
+        while cur.chars().count() > MAX_CHUNK_CHARS {
+            hard_cut(&mut out, &mut cur);
+        }
+        push_trimmed(&mut out, &cur);
+    }
+    out
+}
+
+fn push_trimmed(out: &mut Vec<String>, s: &str) {
+    let t = s.trim();
+    if !t.is_empty() {
+        out.push(t.to_string());
+    }
+}
+
+/// 在上限处切开，优先回退到最近软断点；余下留在 cur
+fn hard_cut(out: &mut Vec<String>, cur: &mut String) {
+    let chars: Vec<char> = cur.chars().collect();
+    if chars.len() < MAX_CHUNK_CHARS {
+        return;
+    }
+    let window = &chars[..MAX_CHUNK_CHARS];
+    let cut = window
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, c)| is_soft_break(**c))
+        .map(|(i, _)| i + 1)
+        .unwrap_or(MAX_CHUNK_CHARS);
+    // 避免软断点在开头导致空切死循环
+    let cut = if cut == 0 { MAX_CHUNK_CHARS } else { cut };
+    let piece: String = chars[..cut].iter().collect();
+    let rest: String = chars[cut..].iter().collect();
+    push_trimmed(out, &piece);
+    *cur = rest;
+}
+
 /// speaker_id：仅 2 / 4；speed：语速倍率（1.0 正常）
 pub fn synthesize(text: &str, speaker_id: i32, speed: f32) -> Result<PcmAudio> {
     let text = text.trim();
@@ -260,6 +329,29 @@ pub fn synthesize(text: &str, speaker_id: i32, speed: f32) -> Result<PcmAudio> {
     })
 }
 
+/// 断句后逐句合成；迭代器在拉取时合成，与播放形成流水线
+pub fn synthesize_chunks<'a>(
+    chunks: &'a [String],
+    speaker_id: i32,
+    speed: f32,
+    stop_flag: &'a AtomicBool,
+) -> impl Iterator<Item = Result<(Vec<f32>, u32)>> + 'a {
+    let total = chunks.len();
+    chunks
+        .iter()
+        .enumerate()
+        .take_while(move |_| !stop_flag.load(Ordering::Relaxed))
+        .map(move |(i, chunk)| {
+            eprintln!(
+                "[vits] 断句合成 {}/{} chars={}",
+                i + 1,
+                total,
+                chunk.chars().count()
+            );
+            synthesize(chunk, speaker_id, speed).map(|pcm| (pcm.samples, pcm.sample_rate))
+        })
+}
+
 /// 前端音色 key → speaker id；非法则女声(2)
 pub fn speaker_id_for_voice(voice: &str) -> i32 {
     match voice {
@@ -271,6 +363,33 @@ pub fn speaker_id_for_voice(voice: &str) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_by_sentence_punct() {
+        let parts = split_sentences("第一句。第二句！第三句？尾部");
+        assert_eq!(parts, vec!["第一句。", "第二句！", "第三句？", "尾部"]);
+    }
+
+    #[test]
+    fn split_hard_cut_at_200() {
+        let s: String = (0..250).map(|_| '字').collect();
+        let parts = split_sentences(&s);
+        assert!(parts.len() >= 2);
+        assert!(parts.iter().all(|p| p.chars().count() <= MAX_CHUNK_CHARS));
+        assert_eq!(parts.iter().map(|p| p.chars().count()).sum::<usize>(), 250);
+    }
+
+    #[test]
+    fn split_hard_cut_prefers_comma() {
+        let left: String = (0..180).map(|_| '甲').collect();
+        let right: String = (0..50).map(|_| '乙').collect();
+        let text = format!("{left}，{right}");
+        let parts = split_sentences(&text);
+        assert_eq!(parts.len(), 2);
+        assert!(parts[0].ends_with('，'));
+        assert!(parts[0].chars().count() <= MAX_CHUNK_CHARS);
+        assert!(parts[1].chars().count() <= MAX_CHUNK_CHARS);
+    }
 
     #[test]
     #[ignore = "需本地 models/sherpa-onnx-vits-zh-ll"]
