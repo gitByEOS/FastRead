@@ -21,18 +21,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
 tokio = { version = "1", features = ["full"] }
-tokio-tungstenite = { version = "0.29", features = ["native-tls"] }
-futures-util = "0.3"
-http = "1"
 sha2 = "0.11"
 rodio = "0.22"
-uuid = { version = "1", features = ["v4"] }
 directories = "6"
 arboard = "3"
 enigo = "0.3"
 chibi-core = { git = "https://github.com/kevinzhow/chibi_tts_flutter.git", rev = "025bf301ebbef8c6393328d8d6e7eb2060763461" }
 chibi-tts = { git = "https://github.com/kevinzhow/chibi_tts_flutter.git", rev = "025bf301ebbef8c6393328d8d6e7eb2060763461" }
 zh_frontend = { git = "https://github.com/kevinzhow/mili-tts.git", rev = "caba9999f543fb6357173fa67f1e19a4b54a4a88", features = ["neural-yomi"] }
+
+[dev-dependencies]
+uuid = { version = "1", features = ["v4"] }
 
 # mac：辅助功能授权检测（模拟 Cmd+C 需要）
 [target.'cfg(target_os = "macos")'.dependencies]

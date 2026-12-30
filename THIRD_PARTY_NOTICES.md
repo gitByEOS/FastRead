@@ -20,4 +20,4 @@ FastRead 源码采用 MIT；以下第三方许可独立适用，随安装包保�
 
 运行时来源：https://github.com/kevinzhow/chibi_tts_flutter
 
-Edge 在线语音需遵守微软相关服务条款，朗读文字会发送到微软服务；Mili 离线语音不向外部服务发送文字
+FastRead 使用 Mili-TTS 在本机合成语音，不向外部服务发送朗读文字

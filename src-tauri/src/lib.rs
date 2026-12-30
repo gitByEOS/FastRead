@@ -1,13 +1,11 @@
-// Edge TTS 桌面端：Tauri 应用入口
+// FastRead 桌面端：Tauri 应用入口
 // 命令：tts_speak/tts_stop/get_config/set_config/register_shortcut/
 //       check_accessibility/open_accessibility_settings/get_selection
 
 mod config;
-mod gec;
 mod mili_tts;
 mod player;
 mod selection;
-mod tts;
 
 use config::{Config, ConfigState};
 use serde::Serialize;
@@ -71,14 +69,6 @@ fn refresh_tray_labels(app: &AppHandle) {
     }
 }
 
-/// Edge voice key → (voice 全名, pitch)
-fn edge_voice_for_key(key: &str) -> (&'static str, &'static str) {
-    match key {
-        "xiaoyi" => ("zh-CN-XiaoyiNeural", "-10Hz"),
-        _ => ("zh-CN-XiaoxiaoNeural", "-6Hz"),
-    }
-}
-
 fn emit_speech_status(
     app: &AppHandle,
     flag: &Arc<AtomicBool>,
@@ -125,7 +115,7 @@ fn is_speaking(app: &AppHandle) -> bool {
 
 fn speak_with_config(app: &AppHandle, text: String) {
     let cfg = app.state::<AppState>().config.get();
-    run_speak(app.clone(), text, cfg.engine, cfg.voice, cfg.rate);
+    run_speak(app.clone(), text, cfg.voice, cfg.rate);
 }
 
 fn play_and_report(
@@ -142,10 +132,9 @@ fn play_and_report(
     });
 }
 
-/// 启动一次朗读：按引擎合成 + 播放
-fn run_speak(app: AppHandle, text: String, engine: String, voice: String, rate: f32) {
+/// 启动一次朗读：分句合成与播放
+fn run_speak(app: AppHandle, text: String, voice: String, rate: f32) {
     let config = Config {
-        engine: engine.clone(),
         voice: voice.clone(),
         rate,
         hotkey: String::new(),
@@ -165,26 +154,7 @@ fn run_speak(app: AppHandle, text: String, engine: String, voice: String, rate: 
     tauri::async_runtime::spawn(async move {
         emit_speech_status(&app2, &stop_flag, "合成中…", "info");
 
-        if engine == "edge" {
-            let (edge_voice, pitch) = edge_voice_for_key(&voice);
-            match tts::synthesize(&text, edge_voice, pitch, rate, stop_flag.clone()).await {
-                Ok(mp3) => {
-                    if stop_flag.load(Ordering::Relaxed) {
-                        finish_speech(&app2, &stop_flag, Ok(()));
-                        return;
-                    }
-                    emit_speech_status(&app2, &stop_flag, "朗读中", "ok");
-                    let flag = stop_flag.clone();
-                    play_and_report(app2, stop_flag, move || player::play_blocking(mp3, flag));
-                }
-                Err(e) => {
-                    finish_speech(&app2, &stop_flag, Err(e));
-                }
-            }
-            return;
-        }
-
-        // 离线语音按句合成，首句就绪后边播边合
+        // 首句就绪后边播边合
         let flag = stop_flag.clone();
         let chunks = mili_tts::split_sentences(&text);
         if chunks.is_empty() {
@@ -272,13 +242,13 @@ fn on_tray_window(app: &AppHandle) {
 // ============ Tauri 命令 ============
 
 #[tauri::command]
-fn get_offline_voices() -> Vec<mili_tts::Voice> {
+fn get_voices() -> Vec<mili_tts::Voice> {
     mili_tts::VOICES.to_vec()
 }
 
 #[tauri::command]
-fn tts_speak(app: AppHandle, text: String, engine: String, voice: String, rate: f32) {
-    run_speak(app, text, engine, voice, rate);
+fn tts_speak(app: AppHandle, text: String, voice: String, rate: f32) {
+    run_speak(app, text, voice, rate);
 }
 
 #[tauri::command]
@@ -351,7 +321,7 @@ pub fn run() {
     let hotkey = {
         let h = config_state.hotkey();
         if h.is_empty() {
-            "Control+R".to_string()
+            config::DEFAULT_HOTKEY.to_string()
         } else {
             h
         }
@@ -361,7 +331,7 @@ pub fn run() {
     let shortcut_builder = match shortcut_builder.with_shortcut(hotkey.as_str()) {
         Ok(b) => b,
         Err(_) => tauri_plugin_global_shortcut::Builder::new()
-            .with_shortcut("Control+R")
+            .with_shortcut(config::DEFAULT_HOTKEY)
             .expect("默认快捷键非法"),
     };
     let shortcut_plugin = shortcut_builder.with_handler(shortcut_handler).build();
@@ -438,7 +408,7 @@ pub fn run() {
             tts_speak,
             tts_stop,
             get_config,
-            get_offline_voices,
+            get_voices,
             set_config,
             register_shortcut,
             check_accessibility,

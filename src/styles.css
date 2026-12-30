@@ -19,6 +19,8 @@
   --ring-accent: inset 0 0 0 1px var(--accent);
 }
 *, *::before, *::after { box-sizing: border-box; }
+html { scrollbar-width: none; scroll-behavior: smooth; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, textarea#text::-webkit-scrollbar { display: none; }
 body {
   margin: 0;
   background: var(--bg);
@@ -135,26 +137,12 @@ textarea#text {
   font-family: var(--sans);
   transition: box-shadow .15s;
   user-select: text;
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) transparent;
+  scrollbar-width: none;
 }
 textarea#text::placeholder { color: var(--muted); }
 textarea#text:focus {
   outline: none;
   box-shadow: var(--ring-accent);
-}
-textarea#text::-webkit-scrollbar {
-  width: 8px;
-}
-textarea#text::-webkit-scrollbar-track {
-  background: transparent;
-}
-textarea#text::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--muted) 55%, transparent);
-  border-radius: 999px;
-}
-textarea#text::-webkit-scrollbar-thumb:hover {
-  background: var(--muted);
 }
 
 .actions-bar {
@@ -195,7 +183,13 @@ textarea#text::-webkit-scrollbar-thumb:hover {
 .btn-outline:disabled { opacity: .35; cursor: not-allowed; }
 .btn-sm { padding: 5px 12px; font-size: 12px; }
 
-.char-count { font-size: 12px; color: var(--muted); margin-left: auto; }
+.more-link { margin-left: auto; padding: 8px 0 8px 16px; font-size: 13px; color: var(--muted); text-decoration: none; }
+.more-link:hover, .more-link:focus-visible { color: var(--accent); }
+.more-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
 
 .status-bar { font-size: 13px; color: var(--muted); min-height: 20px; margin-top: 10px; }
 .status-bar .err { color: var(--danger); }
@@ -240,6 +234,7 @@ textarea#text::-webkit-scrollbar-thumb:hover {
 @media (max-width: 600px) {
   .page-shell { padding: 20px 16px 40px; }
   .app-header h1 { font-size: 26px; }
+  textarea#text { min-height: 120px; }
   .mode-group button { flex: 1 1 calc(50% - 5px); min-width: calc(50% - 5px); }
   .settings-panel { grid-template-columns: 1fr; }
 }

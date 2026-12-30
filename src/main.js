@@ -1,28 +1,23 @@
-// 前端 UI：引擎/声音/语速/朗读控制
+// 前端 UI：声音、语速与朗读控制
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-const ENGINES = {
-  "mili-zh": { name: "离线中文", desc: "Mili 中文 · 无需联网" },
-  edge: { name: "在线语音", desc: "微软音色 · 需要联网" },
-};
+const DEFAULT_HOTKEY = "Control+Backquote";
+const DEFAULT_HOTKEY_LABEL = "Ctrl + `";
 
-const EDGE_VOICES = {
-  xiaoxiao: { name: "晓晓" },
-  xiaoyi: { name: "晓伊" },
-};
+function shortcutLabel(combo) {
+  return combo.replace(/Backquote/g, "`").replace(/Control/g, "Ctrl").split("+").join(" + ");
+}
 
-const MILI_VOICES = Object.fromEntries(
-  (await invoke("get_offline_voices")).map((voice) => [voice.key, voice]),
+const VOICES = Object.fromEntries(
+  (await invoke("get_voices")).map((voice) => [voice.key, voice]),
 );
 
 const el = {
-  engineGrid: document.getElementById("engine-grid"),
   grid: document.getElementById("voice-grid"),
   text: document.getElementById("text"),
   speak: document.getElementById("btn-speak"),
   stop: document.getElementById("btn-stop"),
-  count: document.getElementById("char-count"),
   status: document.getElementById("status"),
   rate: document.getElementById("rate"),
   rateNum: document.getElementById("rate-num"),
@@ -36,44 +31,14 @@ const el = {
   permOpen: document.getElementById("perm-open"),
 };
 
-let selectedEngine = "mili-zh";
 let selectedVoice = "suqing";
 
-function currentVoices() {
-  return selectedEngine === "edge" ? EDGE_VOICES : MILI_VOICES;
-}
-
-function defaultVoiceForEngine(engine) {
-  return engine === "edge" ? "xiaoxiao" : "suqing";
-}
-
-function renderEngines() {
-  el.engineGrid.innerHTML = "";
-  for (const [key, v] of Object.entries(ENGINES)) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = key === selectedEngine ? "active" : "";
-    btn.dataset.key = key;
-    btn.innerHTML = `${v.name}<span>${v.desc}</span>`;
-    btn.addEventListener("click", () => {
-      if (selectedEngine === key) return;
-      selectedEngine = key;
-      selectedVoice = defaultVoiceForEngine(key);
-      renderEngines();
-      renderVoices();
-      saveConfig();
-    });
-    el.engineGrid.appendChild(btn);
-  }
-}
-
 function renderVoices() {
-  const voices = currentVoices();
-  if (!voices[selectedVoice]) {
-    selectedVoice = defaultVoiceForEngine(selectedEngine);
+  if (!VOICES[selectedVoice]) {
+    selectedVoice = "suqing";
   }
   el.grid.innerHTML = "";
-  for (const [key, v] of Object.entries(voices)) {
+  for (const [key, v] of Object.entries(VOICES)) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = key === selectedVoice ? "active" : "";
@@ -100,14 +65,13 @@ function setStatus(text, kind) {
   el.status.replaceChildren(message);
 }
 
-function updateCount() {
-  el.count.textContent = `${el.text.value.length} 字`;
+function updateSpeakButton() {
   el.speak.disabled = el.text.value.trim().length === 0;
 }
 
 function speakPayload(text) {
   const rate = Math.min(3, Math.max(1, parseFloat(el.rate.value)));
-  return { text, engine: selectedEngine, voice: selectedVoice, rate };
+  return { text, voice: selectedVoice, rate };
 }
 
 async function speak(text) {
@@ -132,10 +96,9 @@ async function saveConfig() {
   try {
     await invoke("set_config", {
       config: {
-        engine: selectedEngine,
         voice: selectedVoice,
         rate: parseFloat(el.rate.value),
-        hotkey: el.hotkeyInput.value || "Control+R",
+        hotkey: el.hotkeyInput.value || DEFAULT_HOTKEY,
       },
     });
   } catch (e) {
@@ -146,9 +109,6 @@ async function saveConfig() {
 async function loadConfig() {
   try {
     const cfg = await invoke("get_config");
-    if (cfg.engine && ENGINES[cfg.engine]) {
-      selectedEngine = cfg.engine;
-    }
     if (cfg.voice) {
       selectedVoice = cfg.voice;
     }
@@ -157,12 +117,11 @@ async function loadConfig() {
     }
     if (cfg.hotkey) {
       el.hotkeyInput.value = cfg.hotkey;
-      el.hotkeyHint.textContent = cfg.hotkey;
+      el.hotkeyHint.textContent = shortcutLabel(cfg.hotkey);
     }
   } catch (e) {
     // 使用默认
   }
-  renderEngines();
   renderVoices();
   updateRateDisplay();
 }
@@ -172,7 +131,7 @@ function startRecording() {
   recording = true;
   el.hotkeyInput.classList.add("recording");
   el.hotkeyInput.value = "按下组合键…";
-  el.hotkeyHintText.textContent = "按下新组合键（含至少一个修饰键 Ctrl/Cmd/Alt/Shift + 字母/数字）";
+  el.hotkeyHintText.textContent = "按下新组合键（含 Ctrl/Cmd/Alt/Shift 和一个按键）";
   el.hotkeyInput.focus();
 }
 
@@ -180,8 +139,8 @@ async function stopRecording(combo) {
   recording = false;
   el.hotkeyInput.classList.remove("recording");
   el.hotkeyInput.value = combo;
-  el.hotkeyHint.textContent = combo;
-  el.hotkeyHintText.textContent = `已生效：${combo}`;
+  el.hotkeyHint.textContent = shortcutLabel(combo);
+  el.hotkeyHintText.textContent = `已生效：${shortcutLabel(combo)}`;
   try {
     await invoke("register_shortcut", { combo });
     await saveConfig();
@@ -199,7 +158,7 @@ function eventToCombo(e) {
   const key = e.key;
   if (["Control", "Meta", "Alt", "Shift"].includes(key)) return null;
   if (parts.length === 0) return null;
-  let k = key;
+  let k = e.code === "Backquote" ? "Backquote" : key;
   if (k.length === 1) k = k.toUpperCase();
   parts.push(k);
   return parts.join("+");
@@ -218,11 +177,11 @@ window.addEventListener(
   true,
 );
 el.hotkeyDefault.addEventListener("click", async () => {
-  el.hotkeyInput.value = "Control+R";
-  el.hotkeyHint.textContent = "Control+R";
-  el.hotkeyHintText.textContent = "默认 Ctrl+R，已生效";
+  el.hotkeyInput.value = DEFAULT_HOTKEY;
+  el.hotkeyHint.textContent = DEFAULT_HOTKEY_LABEL;
+  el.hotkeyHintText.textContent = `默认 ${DEFAULT_HOTKEY_LABEL}，已生效`;
   try {
-    await invoke("register_shortcut", { combo: "Control+R" });
+    await invoke("register_shortcut", { combo: DEFAULT_HOTKEY });
     await saveConfig();
   } catch (e) {
     el.hotkeyHintText.textContent = `恢复失败：${e}`;
@@ -257,7 +216,7 @@ el.permOpen.addEventListener("click", async () => {
   }
 });
 
-el.text.addEventListener("input", updateCount);
+el.text.addEventListener("input", updateSpeakButton);
 el.speak.addEventListener("click", () => {
   const text = el.text.value.trim();
   if (text) speak(text);
@@ -274,5 +233,5 @@ listen("tts-status", (ev) => {
 });
 
 await loadConfig();
-updateCount();
+updateSpeakButton();
 await checkPermission();

@@ -1,4 +1,4 @@
-// 配置持久化：引擎/声音/语速/快捷键，存到用户配置目录 JSON
+// 配置持久化：声音、语速与快捷键，存到用户配置目录 JSON
 
 use anyhow::Result;
 use directories::ProjectDirs;
@@ -6,31 +6,19 @@ use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
 const CONFIG_FILE: &str = "config.json";
-const DEFAULT_HOTKEY: &str = "Control+R";
+pub const DEFAULT_HOTKEY: &str = "Control+Backquote";
+const DEFAULT_RATE: f32 = 1.5;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
-    /// "mili-zh" | "edge"
-    #[serde(default = "default_engine")]
-    pub engine: String,
     pub voice: String,
     pub rate: f32,
     pub hotkey: String,
 }
 
-fn default_engine() -> String {
-    "mili-zh".into()
-}
-
 impl Config {
     pub fn validate(&self) -> Result<()> {
-        match self.engine.as_str() {
-            "mili-zh" => {
-                crate::mili_tts::voice(&self.voice)?;
-            }
-            "edge" if matches!(self.voice.as_str(), "xiaoxiao" | "xiaoyi") => {}
-            _ => anyhow::bail!("请选择有效的语音引擎与音色"),
-        }
+        crate::mili_tts::voice(&self.voice)?;
         if !self.rate.is_finite() || !(1.0..=3.0).contains(&self.rate) {
             anyhow::bail!("语速应在 1 到 3 倍之间");
         }
@@ -41,9 +29,8 @@ impl Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            engine: default_engine(),
             voice: "suqing".into(),
-            rate: 1.0,
+            rate: DEFAULT_RATE,
             hotkey: DEFAULT_HOTKEY.into(),
         }
     }
@@ -88,11 +75,12 @@ fn config_path() -> std::path::PathBuf {
 }
 
 fn normalize_voice_settings(mut config: Config) -> Config {
-    if config.validate().is_err() {
-        eprintln!("[config] 已移除或无效的语音设置，重置为 Mili 默认音色");
-        config.engine = default_engine();
+    if crate::mili_tts::voice(&config.voice).is_err() {
+        eprintln!("[config] 无效音色，重置为苏晴");
         config.voice = "suqing".into();
-        config.rate = 1.0;
+    }
+    if !config.rate.is_finite() || !(1.0..=3.0).contains(&config.rate) {
+        config.rate = DEFAULT_RATE;
     }
     config
 }
@@ -118,15 +106,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn voice_and_engine_must_match() {
-        assert!(Config::default().validate().is_ok());
-        for (engine, voice) in [
-            ("mili-zh", "xiaoxiao"),
-            ("edge", "suqing"),
-            ("unknown", "suqing"),
-        ] {
+    fn defaults_use_one_point_five_and_control_backquote() {
+        let config = Config::default();
+        assert_eq!(config.rate, 1.5);
+        let shortcut: tauri_plugin_global_shortcut::Shortcut = config.hotkey.parse().unwrap();
+        assert_eq!(shortcut.key, tauri_plugin_global_shortcut::Code::Backquote);
+        assert_eq!(
+            shortcut.mods,
+            tauri_plugin_global_shortcut::Modifiers::CONTROL
+        );
+    }
+
+    #[test]
+    fn valid_saved_settings_are_preserved() {
+        let config = Config {
+            rate: 1.0,
+            hotkey: "Control+R".into(),
+            ..Config::default()
+        };
+        let normalized = normalize_voice_settings(config);
+        assert_eq!(normalized.rate, 1.0);
+        assert_eq!(normalized.hotkey, "Control+R");
+    }
+
+    #[test]
+    fn only_mili_voices_are_accepted() {
+        for voice in crate::mili_tts::VOICES {
             let config = Config {
-                engine: engine.into(),
+                voice: voice.key.into(),
+                ..Config::default()
+            };
+            assert!(config.validate().is_ok());
+        }
+        for voice in ["xiaoxiao", "xiaoyi", "4", "unknown"] {
+            let config = Config {
                 voice: voice.into(),
                 ..Config::default()
             };
@@ -135,17 +148,19 @@ mod tests {
     }
 
     #[test]
-    fn removed_voice_settings_preserve_shortcut() {
-        let config = Config {
-            engine: "vits-zh".into(),
-            voice: "4".into(),
-            hotkey: "Alt+R".into(),
-            ..Config::default()
-        };
-        let normalized = normalize_voice_settings(config);
-        assert_eq!(normalized.engine, "mili-zh");
-        assert_eq!(normalized.voice, "suqing");
-        assert_eq!(normalized.hotkey, "Alt+R");
+    fn old_online_config_uses_local_voice_and_preserves_preferences() {
+        let config: Config = serde_json::from_str(
+            r#"{"engine":"edge","voice":"xiaoyi","rate":1.75,"hotkey":"Alt+R"}"#,
+        )
+        .unwrap();
+        let config = normalize_voice_settings(config);
+        assert_eq!(config.voice, "suqing");
+        assert_eq!(config.rate, 1.75);
+        assert_eq!(config.hotkey, "Alt+R");
+        assert!(serde_json::to_value(config)
+            .unwrap()
+            .get("engine")
+            .is_none());
     }
 
     #[test]

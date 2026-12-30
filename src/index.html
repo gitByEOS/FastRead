@@ -10,14 +10,10 @@
 <main class="page-shell">
   <header class="app-header">
     <h1>FastRead</h1>
-    <p class="subtitle">选中文字，按 <kbd id="hotkey-hint">Ctrl+R</kbd> 即可朗读</p>
+    <p class="subtitle">选中文字，按 <kbd id="hotkey-hint">Ctrl + `</kbd> 即可朗读</p>
   </header>
 
   <section class="control-panel">
-    <div class="field">
-      <span class="field-label">引擎</span>
-      <div class="mode-group" id="engine-grid"></div>
-    </div>
     <div class="field">
       <span class="field-label">声音</span>
       <div class="mode-group" id="voice-grid"></div>
@@ -25,8 +21,8 @@
     <div class="field">
       <span class="field-label">语速</span>
       <div class="rate-row">
-        <input type="range" id="rate" min="1" max="3" step="0.05" value="1">
-        <span class="rate-value"><span id="rate-num">1.00</span>×</span>
+        <input type="range" id="rate" min="1" max="3" step="0.05" value="1.5">
+        <span class="rate-value"><span id="rate-num">1.50</span>×</span>
       </div>
     </div>
   </section>
@@ -36,12 +32,12 @@
   <div class="actions-bar">
     <button id="btn-speak" class="btn btn-primary" disabled>朗读</button>
     <button id="btn-stop" class="btn btn-outline" disabled>停止</button>
-    <span class="char-count" id="char-count">0 字</span>
+    <a class="more-link" href="#settings" aria-label="更多设置">更多</a>
   </div>
 
   <div class="status-bar" id="status"></div>
 
-  <section class="settings-panel">
+  <section class="settings-panel" id="settings" tabindex="-1" aria-label="更多设置">
     <div class="field" id="hotkey-field">
       <span class="field-label">快捷设置</span>
       <div class="hotkey-row">

@@ -48,7 +48,7 @@ pub fn voice(key: &str) -> Result<&'static Voice> {
     VOICES
         .iter()
         .find(|voice| voice.key == key)
-        .context("请选择有效的离线音色")
+        .context("请选择有效的音色")
 }
 
 pub struct PcmAudio {

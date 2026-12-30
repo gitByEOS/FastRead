@@ -2,8 +2,7 @@
 
 use anyhow::{bail, Result};
 use rodio::buffer::SamplesBuffer;
-use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player};
-use std::io::Cursor;
+use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -20,18 +19,6 @@ fn wait_player(player: &Player, stop_flag: &AtomicBool) {
     } else {
         std::thread::sleep(Duration::from_millis(180));
     }
-}
-
-pub fn play_blocking(mp3: Vec<u8>, stop_flag: Arc<AtomicBool>) -> Result<()> {
-    if stop_flag.load(Ordering::Relaxed) {
-        return Ok(());
-    }
-    let decoder = Decoder::new_mp3(Cursor::new(mp3))?;
-    let sink = DeviceSinkBuilder::open_default_sink()?;
-    let player = Player::connect_new(sink.mixer());
-    player.append(decoder);
-    wait_player(&player, &stop_flag);
-    Ok(())
 }
 
 pub fn play_pcm_stream_blocking<I, F>(
