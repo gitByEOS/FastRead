@@ -387,6 +387,8 @@ pub fn run() {
             tray.build(app)?;
 
             if let Some(w) = app.get_webview_window("main") {
+                let info = app.package_info();
+                w.set_title(&format!("{} - v{}", info.name, info.version))?;
                 let handle = app.handle().clone();
                 w.on_window_event(move |event| match event {
                     // 点关闭不退出：隐藏窗口 + 取消 Dock，仅托盘「退出」才结束进程

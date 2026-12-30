@@ -68,7 +68,7 @@ impl ConfigState {
 }
 
 fn config_path() -> std::path::PathBuf {
-    let proj = ProjectDirs::from("com", "bole", "edge-tts").expect("无法获取配置目录");
+    let proj = ProjectDirs::from("com", "eos", "fastread").expect("无法获取配置目录");
     let dir = proj.config_dir().to_path_buf();
     let _ = std::fs::create_dir_all(&dir);
     dir.join(CONFIG_FILE)

@@ -140,7 +140,7 @@ textarea#text {
   scrollbar-width: none;
 }
 textarea#text::placeholder { color: var(--muted); }
-textarea#text:focus {
+textarea#text:focus, #hotkey-input:focus, .more-link:focus, .settings-panel:focus {
   outline: none;
   box-shadow: var(--ring-accent);
 }
@@ -183,9 +183,8 @@ textarea#text:focus {
 .btn-outline:disabled { opacity: .35; cursor: not-allowed; }
 .btn-sm { padding: 5px 12px; font-size: 12px; }
 
-.more-link { margin-left: auto; padding: 8px 0 8px 16px; font-size: 13px; color: var(--muted); text-decoration: none; }
-.more-link:hover, .more-link:focus-visible { color: var(--accent); }
-.more-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.more-link { margin-left: auto; padding: 8px 12px; border-radius: var(--radius-sm); font-size: 13px; color: var(--muted); text-decoration: none; }
+.more-link:hover, .more-link:focus { color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -224,7 +223,6 @@ textarea#text:focus {
   cursor: pointer;
   transition: box-shadow .15s;
 }
-#hotkey-input:focus { outline: none; box-shadow: var(--ring-accent); }
 #hotkey-input.recording { box-shadow: var(--ring-accent); }
 .hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
 .perm-status { font-size: 13px; color: var(--muted); }

@@ -6,15 +6,18 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 TAURI_CONF="$PROJECT_DIR/src-tauri/tauri.conf.json"
 
 read_app_meta() {
-    python3 - "$TAURI_CONF" <<'PY'
+    python3 - "$TAURI_CONF" "$PROJECT_DIR/src-tauri/Cargo.toml" <<'PY'
 import json
 import sys
+import tomllib
 
 with open(sys.argv[1], encoding="utf-8") as config_file:
     config = json.load(config_file)
+with open(sys.argv[2], "rb") as manifest_file:
+    manifest = tomllib.load(manifest_file)
 
 print(config["productName"])
-print(config["version"])
+print(manifest["package"]["version"])
 PY
 }
 
