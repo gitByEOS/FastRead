@@ -4,10 +4,10 @@
 
 mod config;
 mod gec;
+mod mili_tts;
 mod player;
 mod selection;
 mod tts;
-mod vits_tts;
 
 use config::{Config, ConfigState};
 use serde::Serialize;
@@ -79,12 +79,37 @@ fn edge_voice_for_key(key: &str) -> (&'static str, &'static str) {
     }
 }
 
-fn clear_stop_flag_if_current(app: &AppHandle, flag: &Arc<AtomicBool>) {
+fn emit_speech_status(
+    app: &AppHandle,
+    flag: &Arc<AtomicBool>,
+    text: impl Into<String>,
+    kind: &'static str,
+) {
+    let state = app.state::<AppState>();
+    let guard = state.stop_flag.lock().unwrap();
+    if guard
+        .as_ref()
+        .is_some_and(|current| Arc::ptr_eq(current, flag))
+        && !flag.load(Ordering::Relaxed)
+    {
+        emit_status(app, text, kind);
+    }
+}
+
+fn finish_speech(app: &AppHandle, flag: &Arc<AtomicBool>, result: anyhow::Result<()>) {
     let state = app.state::<AppState>();
     let mut guard = state.stop_flag.lock().unwrap();
-    if guard.as_ref().is_some_and(|f| Arc::ptr_eq(f, flag)) {
-        *guard = None;
+    if !guard
+        .as_ref()
+        .is_some_and(|current| Arc::ptr_eq(current, flag))
+    {
+        return;
     }
+    match result {
+        Ok(()) => emit_status(app, "朗读结束", "ok"),
+        Err(error) => emit_status(app, format!("朗读失败：{error}"), "err"),
+    }
+    *guard = None;
     drop(guard);
     refresh_tray_labels(app);
 }
@@ -100,13 +125,7 @@ fn is_speaking(app: &AppHandle) -> bool {
 
 fn speak_with_config(app: &AppHandle, text: String) {
     let cfg = app.state::<AppState>().config.get();
-    let (voice, pitch) = if cfg.engine == "edge" {
-        let (v, p) = edge_voice_for_key(&cfg.voice);
-        (v.to_string(), p.to_string())
-    } else {
-        (cfg.voice.clone(), String::new())
-    };
-    run_speak(app.clone(), text, cfg.engine, voice, pitch, cfg.rate);
+    run_speak(app.clone(), text, cfg.engine, cfg.voice, cfg.rate);
 }
 
 fn play_and_report(
@@ -117,31 +136,24 @@ fn play_and_report(
     let app3 = app.clone();
     let flag = stop_flag.clone();
     tauri::async_runtime::spawn(async move {
-        let res = tokio::task::spawn_blocking(move || play()).await;
-        match res {
-            Ok(Ok(())) => {
-                if flag.load(Ordering::Relaxed) {
-                    emit_status(&app3, "已取消", "info");
-                } else {
-                    emit_status(&app3, "朗读结束", "ok");
-                }
-            }
-            Ok(Err(e)) => emit_status(&app3, format!("播放失败：{e}"), "err"),
-            Err(e) => emit_status(&app3, format!("播放任务异常：{e}"), "err"),
-        }
-        clear_stop_flag_if_current(&app3, &flag);
+        let res = tokio::task::spawn_blocking(play).await;
+        let result = res.map_err(anyhow::Error::from).and_then(|result| result);
+        finish_speech(&app3, &flag, result);
     });
 }
 
 /// 启动一次朗读：按引擎合成 + 播放
-fn run_speak(
-    app: AppHandle,
-    text: String,
-    engine: String,
-    voice: String,
-    pitch: String,
-    rate: f32,
-) {
+fn run_speak(app: AppHandle, text: String, engine: String, voice: String, rate: f32) {
+    let config = Config {
+        engine: engine.clone(),
+        voice: voice.clone(),
+        rate,
+        hotkey: String::new(),
+    };
+    if let Err(error) = config.validate() {
+        emit_status(&app, error.to_string(), "err");
+        return;
+    }
     let state = app.state::<AppState>();
     let stop_flag = Arc::new(AtomicBool::new(false));
     if let Some(prev) = state.stop_flag.lock().unwrap().replace(stop_flag.clone()) {
@@ -151,44 +163,41 @@ fn run_speak(
 
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
-        emit_status(&app2, "合成中…", "info");
+        emit_speech_status(&app2, &stop_flag, "合成中…", "info");
 
         if engine == "edge" {
-            match tts::synthesize(&text, &voice, &pitch, rate, stop_flag.clone()).await {
+            let (edge_voice, pitch) = edge_voice_for_key(&voice);
+            match tts::synthesize(&text, edge_voice, pitch, rate, stop_flag.clone()).await {
                 Ok(mp3) => {
                     if stop_flag.load(Ordering::Relaxed) {
-                        emit_status(&app2, "已取消", "info");
-                        clear_stop_flag_if_current(&app2, &stop_flag);
+                        finish_speech(&app2, &stop_flag, Ok(()));
                         return;
                     }
-                    emit_status(&app2, "朗读中", "ok");
+                    emit_speech_status(&app2, &stop_flag, "朗读中", "ok");
                     let flag = stop_flag.clone();
                     play_and_report(app2, stop_flag, move || player::play_blocking(mp3, flag));
                 }
                 Err(e) => {
-                    emit_status(&app2, e.to_string(), "err");
-                    clear_stop_flag_if_current(&app2, &stop_flag);
+                    finish_speech(&app2, &stop_flag, Err(e));
                 }
             }
             return;
         }
 
-        // 默认 / vits-zh：离线 VITS，断句流水线（首句出声后边播边合）
-        let sid = vits_tts::speaker_id_for_voice(&voice);
+        // 离线语音按句合成，首句就绪后边播边合
         let flag = stop_flag.clone();
-        let chunks = vits_tts::split_sentences(&text);
+        let chunks = mili_tts::split_sentences(&text);
         if chunks.is_empty() {
-            emit_status(&app2, "文本为空", "err");
-            clear_stop_flag_if_current(&app2, &flag);
+            finish_speech(&app2, &flag, Err(anyhow::anyhow!("文本为空")));
             return;
         }
-        eprintln!("[vits] 断句 {} 段", chunks.len());
+        eprintln!("[mili] 断句 {} 段", chunks.len());
         let app_started = app2.clone();
         let flag2 = flag.clone();
         play_and_report(app2, flag, move || {
-            let iter = vits_tts::synthesize_chunks(&chunks, sid, rate, &flag2);
+            let iter = mili_tts::synthesize_chunks(&chunks, &voice, rate, &flag2);
             player::play_pcm_stream_blocking(iter, flag2.clone(), || {
-                emit_status(&app_started, "朗读中", "ok");
+                emit_speech_status(&app_started, &flag2, "朗读中", "ok");
             })
         });
     });
@@ -263,24 +272,24 @@ fn on_tray_window(app: &AppHandle) {
 // ============ Tauri 命令 ============
 
 #[tauri::command]
-fn tts_speak(
-    app: AppHandle,
-    text: String,
-    engine: String,
-    voice: String,
-    pitch: String,
-    rate: f32,
-) {
-    run_speak(app, text, engine, voice, pitch, rate);
+fn get_offline_voices() -> Vec<mili_tts::Voice> {
+    mili_tts::VOICES.to_vec()
+}
+
+#[tauri::command]
+fn tts_speak(app: AppHandle, text: String, engine: String, voice: String, rate: f32) {
+    run_speak(app, text, engine, voice, rate);
 }
 
 #[tauri::command]
 fn tts_stop(app: AppHandle) {
     let state = app.state::<AppState>();
-    if let Some(flag) = state.stop_flag.lock().unwrap().take() {
+    let mut guard = state.stop_flag.lock().unwrap();
+    if let Some(flag) = guard.take() {
         flag.store(true, Ordering::Relaxed);
     }
     emit_status(&app, "已停止", "info");
+    drop(guard);
     refresh_tray_labels(&app);
 }
 
@@ -366,18 +375,19 @@ pub fn run() {
             tray_speak: Mutex::new(None),
         })
         .setup(|app| {
-            match app
-                .path()
-                .resolve("models/sherpa-onnx-vits-zh-ll", BaseDirectory::Resource)
-            {
-                Ok(dir) => vits_tts::set_bundled_model_dir(dir),
-                Err(e) => eprintln!("[vits] 解析打包模型目录失败：{e}"),
-            }
+            let model_dir = if cfg!(debug_assertions) {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("..")
+                    .join(mili_tts::MODEL_DIRECTORY)
+            } else {
+                app.path()
+                    .resolve(mili_tts::MODEL_DIRECTORY, BaseDirectory::Resource)?
+            };
+            mili_tts::set_model_dir(model_dir)?;
 
             let window_item =
                 MenuItem::with_id(app, "tray_window", "隐藏窗口", true, None::<&str>)?;
-            let speak_item =
-                MenuItem::with_id(app, "tray_speak", "开始朗读", true, None::<&str>)?;
+            let speak_item = MenuItem::with_id(app, "tray_speak", "开始朗读", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = tauri::menu::MenuBuilder::new(app)
                 .items(&[&window_item, &speak_item, &quit])
@@ -428,6 +438,7 @@ pub fn run() {
             tts_speak,
             tts_stop,
             get_config,
+            get_offline_voices,
             set_config,
             register_shortcut,
             check_accessibility,

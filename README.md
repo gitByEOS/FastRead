@@ -11,7 +11,7 @@
 - **选中即读**：在任意软件里选中文字，按快捷键朗读（默认 `Ctrl+R`，可改）
 - **菜单栏控制**：显示窗口 / 隐藏窗口；开始朗读（读剪贴板）；停止朗读
 - **两种引擎**
-  - **VITS 离线**：中文，无需联网
+  - **Mili 离线**：苏晴 / 林溪 / 陆川，中文，无需联网
   - **Edge 在线**：晓晓 / 晓伊，需联网
 - **语速可调**，设置会自动记住
 
@@ -58,7 +58,7 @@ xattr -dr com.apple.quarantine "/Applications/FastRead.app"
 语音模型体积较大，不随源码提供。打包前先下载模型，再构建：
 
 ```bash
-tools/download_vits.sh
+bash tools/download_mili.sh
 tools/build.sh
 ```
 
@@ -68,4 +68,6 @@ tools/build.sh
 
 本项目源码采用 [MIT](./LICENSE) 许可证。
 
-第三方说明：依赖主要为 MIT / Apache-2.0 等宽松协议；离线语音模型来自社区（Apache-2.0），使用 Edge 在线语音需遵守微软相关服务条款。
+离线合成使用 Mili-TTS Q8_0 权重与纯 Rust 中文前端，三音色及多音字模型合计约 17.32 MiB；运行不需要 Python 或 GPU。构建需要 Rust 1.88 或更新版本。
+
+Mili-TTS 代码及模型采用 Apache-2.0，运行时与词典授权见 [第三方声明](./THIRD_PARTY_NOTICES.md)；安装包附带许可证原文。使用 Edge 在线语音需遵守微软相关服务条款。

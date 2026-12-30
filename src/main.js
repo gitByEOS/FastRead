@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 const ENGINES = {
-  "vits-zh": { name: "离线中文", desc: "本地朗读 · 无需联网" },
+  "mili-zh": { name: "离线中文", desc: "Mili 中文 · 无需联网" },
   edge: { name: "在线语音", desc: "微软音色 · 需要联网" },
 };
 
@@ -12,10 +12,9 @@ const EDGE_VOICES = {
   xiaoyi: { name: "晓伊" },
 };
 
-const VITS_VOICES = {
-  2: { name: "女声" },
-  4: { name: "男声" },
-};
+const MILI_VOICES = Object.fromEntries(
+  (await invoke("get_offline_voices")).map((voice) => [voice.key, voice]),
+);
 
 const el = {
   engineGrid: document.getElementById("engine-grid"),
@@ -37,15 +36,15 @@ const el = {
   permOpen: document.getElementById("perm-open"),
 };
 
-let selectedEngine = "vits-zh";
-let selectedVoice = "2";
+let selectedEngine = "mili-zh";
+let selectedVoice = "suqing";
 
 function currentVoices() {
-  return selectedEngine === "edge" ? EDGE_VOICES : VITS_VOICES;
+  return selectedEngine === "edge" ? EDGE_VOICES : MILI_VOICES;
 }
 
 function defaultVoiceForEngine(engine) {
-  return engine === "edge" ? "xiaoxiao" : "2";
+  return engine === "edge" ? "xiaoxiao" : "suqing";
 }
 
 function renderEngines() {
@@ -95,10 +94,10 @@ function updateRateDisplay() {
 }
 
 function setStatus(text, kind) {
-  el.status.innerHTML =
-    kind === "err" ? `<span class="err">${text}</span>`
-    : kind === "ok" ? `<span class="ok">${text}</span>`
-    : text;
+  const message = document.createElement("span");
+  message.textContent = text;
+  message.className = kind === "err" ? "err" : kind === "ok" ? "ok" : "";
+  el.status.replaceChildren(message);
 }
 
 function updateCount() {
@@ -108,27 +107,7 @@ function updateCount() {
 
 function speakPayload(text) {
   const rate = Math.min(3, Math.max(1, parseFloat(el.rate.value)));
-  if (selectedEngine === "edge") {
-    const v = EDGE_VOICES[selectedVoice] ? selectedVoice : "xiaoxiao";
-    const map = {
-      xiaoxiao: { voice: "zh-CN-XiaoxiaoNeural", pitch: "-6Hz" },
-      xiaoyi: { voice: "zh-CN-XiaoyiNeural", pitch: "-10Hz" },
-    };
-    return {
-      text,
-      engine: "edge",
-      voice: map[v].voice,
-      pitch: map[v].pitch,
-      rate,
-    };
-  }
-  return {
-    text,
-    engine: "vits-zh",
-    voice: String(selectedVoice),
-    pitch: "",
-    rate,
-  };
+  return { text, engine: selectedEngine, voice: selectedVoice, rate };
 }
 
 async function speak(text) {

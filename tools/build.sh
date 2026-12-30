@@ -38,10 +38,7 @@ source "$SCRIPT_DIR/process.sh"
 
 cd "$PROJECT_DIR"
 
-if [[ ! -f "$PROJECT_DIR/models/sherpa-onnx-vits-zh-ll/model.onnx" ]]; then
-    echo "缺少语音模型，请先运行：tools/download_vits.sh" >&2
-    exit 1
-fi
+bash "$SCRIPT_DIR/download_mili.sh"
 
 if [[ ! -d node_modules ]]; then
     npm install

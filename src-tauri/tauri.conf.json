@@ -35,7 +35,9 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../models/sherpa-onnx-vits-zh-ll": "models/sherpa-onnx-vits-zh-ll"
+      "../models/mili-tts": "models/mili-tts",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../licenses": "licenses"
     },
     "category": "Utility",
     "macOS": {

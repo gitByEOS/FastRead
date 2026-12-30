@@ -1,3 +1,0 @@
-# sherpa-rs 带 cdylib，静态链接 onnx/espeak 时需显式链入 Windows 系统库
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "link-arg=advapi32.lib"]

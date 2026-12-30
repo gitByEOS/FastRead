@@ -5,7 +5,7 @@ description = "FastRead · 选中文字即可朗读"
 authors = ["bole"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.88"
 
 [lib]
 name = "edge_tts_app_lib"
@@ -30,10 +30,9 @@ uuid = { version = "1", features = ["v4"] }
 directories = "6"
 arboard = "3"
 enigo = "0.3"
-# 静态链接 sherpa/onnxruntime，避免 .app 缺 dylib 崩溃
-# 预编译 static 包不含 TTS，故关闭 download-binaries，源码编带 TTS 的静态库
-sherpa-rs = { version = "0.6.8", default-features = false, features = ["static", "tts", "sys"] }
-sherpa-rs-sys = { version = "0.6.8", default-features = false, features = ["static", "tts"] }
+chibi-core = { git = "https://github.com/kevinzhow/chibi_tts_flutter.git", rev = "025bf301ebbef8c6393328d8d6e7eb2060763461" }
+chibi-tts = { git = "https://github.com/kevinzhow/chibi_tts_flutter.git", rev = "025bf301ebbef8c6393328d8d6e7eb2060763461" }
+zh_frontend = { git = "https://github.com/kevinzhow/mili-tts.git", rev = "caba9999f543fb6357173fa67f1e19a4b54a4a88", features = ["neural-yomi"] }
 
 # mac：辅助功能授权检测（模拟 Cmd+C 需要）
 [target.'cfg(target_os = "macos")'.dependencies]
