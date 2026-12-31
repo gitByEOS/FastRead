@@ -13,6 +13,12 @@
 - **三种声音**：苏晴 / 林溪 / 陆川，中文本地朗读
 - **语速可调**：默认 1.5×，设置会自动记住
 
+## 效果图
+
+<p align="center">
+  <img src="./docs/images/fastread_demo.png" alt="FastRead 朗读界面，支持音色选择、语速调整与快捷朗读" width="805" />
+</p>
+
 ## 安装（macOS）
 
 1. 解压发布包，把 `FastRead.app` 拖进「应用程序」
